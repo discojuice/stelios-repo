@@ -4,6 +4,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -16,6 +18,11 @@ public class StockQuoteService {
     private final RestClient restClient = RestClient.builder()
             .defaultHeader("User-Agent", "Mozilla/5.0 StockPortfolioTracker/1.0")
             .build();
+    private final CurrencyExchangeService exchangeService;
+
+    public StockQuoteService(CurrencyExchangeService exchangeService) {
+        this.exchangeService = exchangeService;
+    }
 
     public List<StockQuote> getQuotes(List<String> symbols) {
         List<StockQuote> quotes = new ArrayList<>();
@@ -34,21 +41,30 @@ public class StockQuoteService {
                     .retrieve().body(JsonNode.class);
             JsonNode result = root == null ? null : root.path("chart").path("result").path(0);
             JsonNode meta = result == null ? null : result.path("meta");
-            if (meta == null || meta.isMissingNode() || !meta.hasNonNull("regularMarketPrice"))
+            if (meta == null || meta.isMissingNode() || !meta.hasNonNull("regularMarketPrice")) {
                 return StockQuote.unavailable(symbol, "Quote not available");
-            double price = meta.path("regularMarketPrice").asDouble();
-            double previousClose = meta.path("chartPreviousClose").asDouble(meta.path("previousClose").asDouble(price));
-            double change = previousClose == 0 ? 0 : ((price - previousClose) / previousClose) * 100;
+            }
+
+            BigDecimal nativePrice = BigDecimal.valueOf(meta.path("regularMarketPrice").asDouble());
+            String nativeCurrency = meta.path("currency").asText("USD").toUpperCase(Locale.ROOT);
+            BigDecimal fxRate = exchangeService.rateToEur(nativeCurrency);
+            BigDecimal priceEur = nativePrice.multiply(fxRate).setScale(6, RoundingMode.HALF_UP);
+
+            double previousClose = meta.path("chartPreviousClose").asDouble(
+                    meta.path("previousClose").asDouble(nativePrice.doubleValue()));
+            double change = previousClose == 0 ? 0 :
+                    ((nativePrice.doubleValue() - previousClose) / previousClose) * 100;
             long timestamp = meta.path("regularMarketTime").asLong(Instant.now().getEpochSecond());
-            return new StockQuote(symbol, price, meta.path("currency").asText("USD"), change, timestamp, null);
+            return new StockQuote(symbol, priceEur.doubleValue(), "EUR", change, timestamp, null);
         } catch (Exception ex) {
-            return StockQuote.unavailable(symbol, "Market data temporarily unavailable");
+            return StockQuote.unavailable(symbol, "Market data or exchange rate temporarily unavailable");
         }
     }
 
-    public record StockQuote(String symbol, Double price, String currency, Double changePercent, Long updatedAt, String error) {
+    public record StockQuote(String symbol, Double price, String currency,
+                             Double changePercent, Long updatedAt, String error) {
         static StockQuote unavailable(String symbol, String message) {
-            return new StockQuote(symbol, null, "USD", null, null, message);
+            return new StockQuote(symbol, null, "EUR", null, null, message);
         }
     }
 }
