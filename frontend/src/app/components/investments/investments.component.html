@@ -131,7 +131,7 @@
     <p class="calculated" *ngIf="estimatedPurchasePrice">
       Purchase price per share: <strong>{{ estimatedPurchasePrice | number:'1.2-4' }} {{ buyForm.currency }}</strong>
     </p>
-    <p class="conversion-note">The exchange rate will be saved with this transaction. Your dashboard will display the converted EUR cost.</p>
+    <p class="conversion-note">You can enter EUR or USD. Purchases are stored in USD with the transaction exchange rate; the dashboard displays values in EUR.</p>
     <p class="notice error" *ngIf="error">{{ error }}</p>
     <div class="modal-actions">
       <button class="secondary-btn" (click)="closeBuy()">Cancel</button>
@@ -148,14 +148,12 @@
     <p class="muted">Each purchase is stored separately. Deleting one recalculates your position.</p>
     <div class="history-table-wrap" *ngIf="getHistory(historyStock).length; else noPurchases">
       <table class="history-table">
-        <thead><tr><th>Date</th><th>Shares</th><th>Paid</th><th>Cost in EUR</th><th>FX to EUR</th><th></th></tr></thead>
+        <thead><tr><th>Date</th><th>Shares</th><th>Cost (EUR)</th><th></th></tr></thead>
         <tbody>
           <tr *ngFor="let purchase of getHistory(historyStock)">
             <td>{{ purchase.purchasedAt | date:'mediumDate' }}</td>
             <td>{{ purchase.shares | number:'1.0-6' }}</td>
-            <td>{{ formatOriginalAmount(purchase) }}</td>
             <td>{{ formatMoney(purchase.totalAmountEur) }}</td>
-            <td>{{ purchase.exchangeRateToEur | number:'1.0-6' }}</td>
             <td><button class="icon-btn remove-btn" title="Delete this purchase" aria-label="Delete this purchase" (click)="deletePurchase(purchase)">×</button></td>
           </tr>
         </tbody>

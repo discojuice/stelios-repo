@@ -1,6 +1,6 @@
 import { CommonModule } from '@angular/common';
 import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
-import { Component, ElementRef, HostListener, OnInit, ViewChild } from '@angular/core';
+import { ChangeDetectorRef, Component, ElementRef, HostListener, OnInit, ViewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { timeout } from 'rxjs';
 import { environment } from '../../../environments/environment';
@@ -45,15 +45,16 @@ export class InvestmentsComponent implements OnInit {
   error = '';
   lastUpdated: Date | null = null;
 
-  constructor(private http: HttpClient) {}
+  constructor(private http: HttpClient, private cdr: ChangeDetectorRef) {}
 
   ngOnInit(): void {
     this.loadWatchlist();
     // Render browser-saved watchlist entries immediately while purchase history loads.
     this.rebuildHoldings();
+    this.refreshQuotes();
     this.http.get<Stock[]>('/data/sp500.json').subscribe({
-      next: stocks => { this.universe = stocks; this.loadingUniverse = false; },
-      error: () => { this.loadingUniverse = false; this.error = 'Could not load the S&P 500 stock list.'; }
+      next: stocks => { this.universe = stocks; this.loadingUniverse = false; this.cdr.markForCheck(); },
+      error: () => { this.loadingUniverse = false; this.error = 'Could not load the S&P 500 stock list.'; this.cdr.markForCheck(); }
     });
     this.loadPurchases(true);
   }
@@ -77,6 +78,7 @@ export class InvestmentsComponent implements OnInit {
     this.http.get<Purchase[]>(`${this.apiUrl}/purchases`).pipe(timeout({ first: 15000 })).subscribe({
       next: records => {
         this.purchases = records;
+        this.cdr.markForCheck();
         if (allowLegacyMigration && records.length === 0) {
           this.migrateLegacyPortfolio();
           return;
@@ -88,6 +90,7 @@ export class InvestmentsComponent implements OnInit {
       error: () => {
         this.loadingPortfolio = false;
         this.error = 'Could not load purchase history from the backend. Check the Render service and its logs.';
+        this.cdr.markForCheck();
         // Still show locally saved watchlist items if the purchase endpoint is unavailable.
         this.rebuildHoldings();
         this.refreshQuotes();
@@ -130,6 +133,7 @@ export class InvestmentsComponent implements OnInit {
     this.http.post<Purchase[]>(`${this.apiUrl}/purchases/import`, payload).pipe(timeout({ first: 20000 })).subscribe({
       next: records => {
         this.purchases = records;
+        this.cdr.markForCheck();
         localStorage.setItem('stelios-stock-legacy-migrated', 'true');
         localStorage.removeItem(this.legacyKey);
         this.rebuildHoldings();
@@ -138,6 +142,7 @@ export class InvestmentsComponent implements OnInit {
       },
       error: () => {
         this.error = 'Existing browser holdings could not be imported. They remain in this browser; please retry after checking the backend.';
+        this.cdr.markForCheck();
         this.loadingPortfolio = false;
         this.rebuildHoldings();
       }
@@ -250,10 +255,12 @@ export class InvestmentsComponent implements OnInit {
           this.savingPurchase = false;
           this.closeBuy();
           this.refreshQuotes([symbol]);
+          this.cdr.markForCheck();
         },
         error: err => {
           this.savingPurchase = false;
           this.error = this.purchaseErrorMessage(err);
+          this.cdr.markForCheck();
         }
       });
   }
@@ -273,8 +280,9 @@ export class InvestmentsComponent implements OnInit {
         this.rebuildHoldings();
         if (this.historyStock) this.historyStock = this.holdings.find(h => h.symbol === purchase.symbol) ?? null;
         if (this.historyStock && this.historyStock.purchases.length === 0) this.closeHistory();
+        this.cdr.markForCheck();
       },
-      error: () => this.error = 'Could not delete this purchase. The server did not confirm the deletion.'
+      error: () => { this.error = 'Could not delete this purchase. The server did not confirm the deletion.'; this.cdr.markForCheck(); }
     });
   }
 
@@ -300,8 +308,9 @@ export class InvestmentsComponent implements OnInit {
         next: () => {
           this.purchases = this.purchases.filter(p => p.symbol !== h.symbol);
           removeLocally();
+          this.cdr.markForCheck();
         },
-        error: () => this.error = `Could not remove ${h.symbol}. The server did not confirm deleting its purchase history; nothing was removed locally.`
+        error: () => { this.error = `Could not remove ${h.symbol}. The server did not confirm deleting its purchase history; nothing was removed locally.`; this.cdr.markForCheck(); }
       });
   }
 
@@ -325,6 +334,7 @@ export class InvestmentsComponent implements OnInit {
           }
           this.lastUpdated = new Date();
           this.loading = false;
+          this.cdr.markForCheck();
         },
         error: () => {
           for (const symbol of uniqueSymbols) {
@@ -335,17 +345,13 @@ export class InvestmentsComponent implements OnInit {
           }
           this.loading = false;
           this.error = 'Live EUR prices could not be retrieved. Check the backend logs for the quote-provider error.';
+          this.cdr.markForCheck();
         }
       });
   }
 
   formatMoney(value: number): string {
     return new Intl.NumberFormat('en-IE', { style: 'currency', currency: 'EUR', maximumFractionDigits: 2 }).format(value);
-  }
-
-  formatOriginalAmount(purchase: Purchase): string {
-    return new Intl.NumberFormat('en-IE', { style: 'currency', currency: purchase.currency, maximumFractionDigits: 2 })
-      .format(purchase.totalAmount);
   }
 
   get estimatedPurchasePrice(): number | null {

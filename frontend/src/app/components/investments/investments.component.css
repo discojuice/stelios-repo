@@ -3,8 +3,8 @@
 /* EUR portfolio and transaction-history additions */
 .history-btn{color:#496d9b}
 .amount-input{display:flex;gap:8px;margin-top:7px}
-.amount-input input{flex:1;min-width:0;margin-top:0!important}
-.amount-input select{border:1px solid #dce2e9;border-radius:8px;padding:0 10px;background:#fff;color:#27364a;font:inherit;font-size:13px}
+.amount-input input{flex:1;min-width:0;margin-top:0!important}.amount-input select{border:1px solid #dce2e9;border-radius:8px;padding:0 10px;background:#fff;color:#27364a;font:inherit;font-size:13px}
+
 .conversion-note{font-size:11px;line-height:1.5;color:#7b8493;margin:12px 0 0}
 .history-modal{position:relative;width:min(900px,100%);max-height:85vh;overflow:auto;background:#fff;border-radius:16px;padding:25px;box-shadow:0 24px 80px #0003}
 .history-modal h2{margin:6px 0;font-size:23px}

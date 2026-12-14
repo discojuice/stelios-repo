@@ -24,32 +24,54 @@ public class StockPurchaseService {
         this.exchangeService = exchangeService;
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public List<StockPurchase> findAll() {
-        return repository.findAllByOrderByPurchasedAtDesc();
+        List<StockPurchase> purchases = repository.findAllByOrderByPurchasedAtDesc();
+        List<StockPurchase> eurPurchases = purchases.stream()
+                .filter(purchase -> !"USD".equalsIgnoreCase(purchase.getCurrency()))
+                .toList();
+        if (eurPurchases.isEmpty()) return purchases;
+
+        // Normalize older EUR rows to USD without changing their historical EUR cost.
+        BigDecimal usdToEur = exchangeService.rateToEur("USD");
+        for (StockPurchase purchase : eurPurchases) {
+            purchase.setTotalAmount(
+                    purchase.getTotalAmountEur().divide(usdToEur, 4, RoundingMode.HALF_UP));
+            purchase.setCurrency("USD");
+            purchase.setExchangeRateToEur(usdToEur);
+        }
+        repository.saveAll(eurPurchases);
+        return purchases;
     }
 
     @Transactional
     public StockPurchase create(StockPurchaseRequest request) {
         validate(request);
-        String currency = request.currency().toUpperCase(Locale.ROOT);
+        String inputCurrency = request.currency().toUpperCase(Locale.ROOT);
+        String storedCurrency = "USD";
         try {
-            BigDecimal rate = exchangeService.rateToEur(currency);
+            BigDecimal rate = exchangeService.rateToEur(storedCurrency);
+            BigDecimal amountUsd = "EUR".equals(inputCurrency)
+                    ? request.totalAmount().divide(rate, 4, RoundingMode.HALF_UP)
+                    : request.totalAmount();
             StockPurchase purchase = new StockPurchase();
             purchase.setSymbol(request.symbol().trim().toUpperCase(Locale.ROOT));
             purchase.setName(request.name().trim());
             purchase.setShares(request.shares());
-            purchase.setTotalAmount(request.totalAmount());
-            purchase.setCurrency(currency);
+            purchase.setTotalAmount(amountUsd);
+            purchase.setCurrency(storedCurrency);
             purchase.setExchangeRateToEur(rate);
-            purchase.setTotalAmountEur(request.totalAmount().multiply(rate).setScale(4, RoundingMode.HALF_UP));
+            BigDecimal amountEur = "EUR".equals(inputCurrency)
+                    ? request.totalAmount()
+                    : amountUsd.multiply(rate).setScale(4, RoundingMode.HALF_UP);
+            purchase.setTotalAmountEur(amountEur.setScale(4, RoundingMode.HALF_UP));
             StockPurchase saved = repository.save(purchase);
             log.info("Saved stock purchase id={} symbol={} shares={} currency={} amountEUR={}",
                     saved.getId(), saved.getSymbol(), saved.getShares(), saved.getCurrency(), saved.getTotalAmountEur());
             return saved;
         } catch (RuntimeException ex) {
             log.error("Failed to save stock purchase for symbol {} in currency {}: {}",
-                    request.symbol(), currency, ex.toString(), ex);
+                    request.symbol(), inputCurrency, ex.toString(), ex);
             throw ex;
         }
     }
