@@ -12,7 +12,7 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/stocks")
-@CrossOrigin(origins = {"http://localhost:4200", "https://myproject-z50j.onrender.com"})
+@CrossOrigin(origins = {"http://localhost:4200", "https://myproject-1-vf3w.onrender.com"})
 public class StockQuoteController {
     private final StockQuoteService stockQuoteService;
 
