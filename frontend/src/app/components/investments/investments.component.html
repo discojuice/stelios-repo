@@ -1,0 +1,135 @@
+<section class="portfolio-page">
+  <header class="page-header">
+    <div>
+      <p class="eyebrow">PERSONAL INVESTMENT OVERVIEW</p>
+      <h1>My Stock Portfolio</h1>
+      <p class="subtitle">One view of your shares, purchases and performance across brokers.</p>
+    </div>
+    <button class="primary-btn" (click)="refreshQuotes()" [disabled]="loading">
+      <span>{{ loading ? '↻ Updating…' : '↻ Refresh prices' }}</span>
+    </button>
+  </header>
+
+  <div class="summary-grid">
+    <article class="summary-card">
+      <span>Current portfolio value</span>
+      <strong>{{ formatMoney(totalValue) }}</strong>
+      <small>{{ holdings.length }} tracked stocks</small>
+    </article>
+    <article class="summary-card">
+      <span>Total invested</span>
+      <strong>{{ formatMoney(totalCost) }}</strong>
+      <small>Recorded purchase cost</small>
+    </article>
+    <article class="summary-card">
+      <span>Total profit / loss</span>
+      <strong [class.positive]="totalProfit >= 0" [class.negative]="totalProfit < 0">
+        {{ totalProfit >= 0 ? '+' : '' }}{{ formatMoney(totalProfit) }}
+      </strong>
+      <small [class.positive]="totalProfitPercent >= 0" [class.negative]="totalProfitPercent < 0">
+        {{ totalProfitPercent >= 0 ? '▲' : '▼' }} {{ totalProfitPercent | number:'1.2-2' }}%
+      </small>
+    </article>
+  </div>
+
+  <div class="toolbar">
+    <div>
+      <h2>Holdings</h2>
+      <p class="muted">Quotes refresh automatically every 60 seconds.</p>
+    </div>
+    <span class="updated" *ngIf="lastUpdated">Updated {{ lastUpdated | date:'shortTime' }}</span>
+  </div>
+
+  <div class="search-panel">
+    <div class="search-copy">
+      <strong>Add a stock to your tracker</strong>
+      <span>Search the current S&amp;P 500 constituents or enter another ticker.</span>
+    </div>
+    <div class="search-controls">
+      <div class="search-box">
+        <input type="search" [(ngModel)]="searchTerm" placeholder="Search company or ticker (e.g. NVIDIA, NVDA)" />
+        <div class="suggestions" *ngIf="filteredStocks.length">
+          <button *ngFor="let stock of filteredStocks" (click)="addStock(stock)">
+            <strong>{{ stock.symbol }}</strong><span>{{ stock.name }}</span><b>＋</b>
+          </button>
+        </div>
+      </div>
+      <div class="custom-search">
+        <input [(ngModel)]="customSymbol" placeholder="Other ticker" maxlength="15" (keyup.enter)="addCustomStock()" />
+        <button class="secondary-btn" (click)="addCustomStock()">Add ticker</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="notice error" *ngIf="error">{{ error }}</div>
+  <div class="notice" *ngIf="loadingUniverse">Loading S&amp;P 500 constituents…</div>
+
+  <div class="table-wrap" *ngIf="holdings.length; else emptyState">
+    <table>
+      <thead>
+        <tr>
+          <th>Stock</th><th>Price</th><th>Shares</th><th>Avg. cost</th><th>Market value</th><th>Profit / loss</th><th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr *ngFor="let h of holdings">
+          <td class="stock-cell"><strong>{{ h.name }}</strong><small>{{ h.symbol }}</small></td>
+          <td class="numeric">{{ quote(h.symbol)?.price != null ? formatMoney(quote(h.symbol)!.price!, quote(h.symbol)!.currency) : '—' }}
+            <small *ngIf="quote(h.symbol)?.changePercent != null" [class.positive]="quote(h.symbol)!.changePercent! >= 0" [class.negative]="quote(h.symbol)!.changePercent! < 0">
+              {{ quote(h.symbol)!.changePercent! >= 0 ? '▲' : '▼' }} {{ quote(h.symbol)!.changePercent! | number:'1.2-2' }}%
+            </small>
+            <small *ngIf="quote(h.symbol)?.error" class="negative">Quote unavailable</small>
+          </td>
+          <td class="numeric">{{ h.shares | number:'1.0-6' }}</td>
+          <td class="numeric">{{ h.shares ? formatMoney(averageCost(h)) : '—' }}</td>
+          <td class="numeric">{{ h.shares ? formatMoney(marketValue(h)) : '—' }}</td>
+          <td class="numeric" [class.positive]="profit(h) >= 0" [class.negative]="profit(h) < 0">
+            <strong *ngIf="h.shares">{{ profit(h) >= 0 ? '+' : '' }}{{ formatMoney(profit(h)) }}</strong>
+            <small *ngIf="h.shares">{{ profitPercent(h) >= 0 ? '+' : '' }}{{ profitPercent(h) | number:'1.2-2' }}%</small>
+            <span *ngIf="!h.shares" class="muted">Watchlist</span>
+          </td>
+          <td class="actions">
+            <button class="icon-btn buy-btn" title="Add purchase" (click)="openBuy(h)">＋</button>
+            <button class="icon-btn remove-btn" title="Remove stock" (click)="removeStock(h)">×</button>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <ng-template #emptyState>
+    <div class="empty-state">
+      <div class="empty-icon">↗</div>
+      <h3>Your portfolio is ready</h3>
+      <p>Search for a stock above to add it. Then use the + button to record each purchase.</p>
+    </div>
+  </ng-template>
+
+  <footer class="data-note">
+    Market quotes are provided by Yahoo Finance's public chart endpoint and may be delayed or unavailable. Values are shown in USD.
+    Your purchase records are saved in this browser only; they are not sent to the server or synced between devices.
+  </footer>
+</section>
+
+<div class="modal-backdrop" *ngIf="showBuyDialog && selected" (click)="closeBuy()">
+  <section class="buy-modal" role="dialog" aria-modal="true" aria-labelledby="buy-title" (click)="$event.stopPropagation()">
+    <button class="close-btn" (click)="closeBuy()" aria-label="Close">×</button>
+    <p class="eyebrow">RECORD TRANSACTION</p>
+    <h2 id="buy-title">Buy {{ selected.symbol }}</h2>
+    <p class="muted">{{ selected.name }}</p>
+    <label>Number of shares
+      <input type="number" min="0.000001" step="any" [(ngModel)]="buyForm.shares" placeholder="e.g. 2.5" />
+    </label>
+    <label>Total amount spent (USD)
+      <input type="number" min="0.01" step="0.01" [(ngModel)]="buyForm.totalSpent" placeholder="e.g. 500" />
+    </label>
+    <p class="calculated" *ngIf="buyForm.shares && buyForm.totalSpent">
+      Purchase price per share: <strong>{{ formatMoney(buyForm.totalSpent / buyForm.shares) }}</strong>
+    </p>
+    <p class="notice error" *ngIf="error">{{ error }}</p>
+    <div class="modal-actions">
+      <button class="secondary-btn" (click)="closeBuy()">Cancel</button>
+      <button class="primary-btn" (click)="saveBuy()">Save purchase</button>
+    </div>
+  </section>
+</div>
