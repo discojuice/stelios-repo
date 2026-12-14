@@ -46,9 +46,9 @@
       <span>Search the S&amp;P 500 constituents by company name or ticker.</span>
     </div>
     <div class="search-controls">
-      <div class="search-box">
-        <input type="search" [(ngModel)]="searchTerm" placeholder="Search company or ticker (e.g. NVIDIA, NVDA)" />
-        <div class="suggestions" *ngIf="filteredStocks.length">
+      <div class="search-box" #stockSearchBox>
+        <input type="search" [(ngModel)]="searchTerm" (focus)="searchFocused = true" placeholder="Search company or ticker (e.g. NVIDIA, NVDA)" />
+        <div class="suggestions" *ngIf="searchFocused && searchTerm.trim() && filteredStocks.length">
           <button *ngFor="let stock of filteredStocks" (click)="addStock(stock)">
             <strong>{{ stock.symbol }}</strong><span>{{ stock.name }}</span><b>＋</b>
           </button>

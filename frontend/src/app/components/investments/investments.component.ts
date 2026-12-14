@@ -1,6 +1,6 @@
 import { CommonModule } from '@angular/common';
 import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
-import { Component, OnInit } from '@angular/core';
+import { Component, ElementRef, HostListener, OnInit, ViewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { timeout } from 'rxjs';
 import { environment } from '../../../environments/environment';
@@ -24,12 +24,15 @@ export class InvestmentsComponent implements OnInit {
   private readonly legacyKey = 'stelios-stock-portfolio-v1';
   private readonly apiUrl = `${environment.apiUrl}/stocks`;
 
+  @ViewChild('stockSearchBox') private stockSearchBox?: ElementRef<HTMLElement>;
+
   holdings: Holding[] = [];
   purchases: Purchase[] = [];
   watchlist: Stock[] = [];
   universe: Stock[] = [];
   quotes: Record<string, StockQuote> = {};
   searchTerm = '';
+  searchFocused = false;
   selected: Stock | null = null;
   historyStock: Holding | null = null;
   buyForm: BuyForm = { shares: null, totalAmount: null, currency: 'EUR' };
@@ -46,6 +49,8 @@ export class InvestmentsComponent implements OnInit {
 
   ngOnInit(): void {
     this.loadWatchlist();
+    // Render browser-saved watchlist entries immediately while purchase history loads.
+    this.rebuildHoldings();
     this.http.get<Stock[]>('/data/sp500.json').subscribe({
       next: stocks => { this.universe = stocks; this.loadingUniverse = false; },
       error: () => { this.loadingUniverse = false; this.error = 'Could not load the S&P 500 stock list.'; }
@@ -162,10 +167,19 @@ export class InvestmentsComponent implements OnInit {
 
   get filteredStocks(): Stock[] {
     const term = this.searchTerm.trim().toLowerCase();
+    if (!term) return [];
     const held = new Set(this.holdings.map(h => h.symbol));
     return this.universe
-      .filter(s => !held.has(s.symbol) && (!term || s.symbol.toLowerCase().includes(term) || s.name.toLowerCase().includes(term)))
+      .filter(s => !held.has(s.symbol) && (s.symbol.toLowerCase().includes(term) || s.name.toLowerCase().includes(term)))
       .slice(0, 10);
+  }
+
+  @HostListener('document:click', ['$event'])
+  closeSearchOnOutsideClick(event: MouseEvent): void {
+    const searchBox = this.stockSearchBox?.nativeElement;
+    if (searchBox && !searchBox.contains(event.target as Node)) {
+      this.searchFocused = false;
+    }
   }
 
   get totalValue(): number {
@@ -188,6 +202,7 @@ export class InvestmentsComponent implements OnInit {
     this.saveWatchlist();
     this.rebuildHoldings();
     this.searchTerm = '';
+    this.searchFocused = false;
     this.refreshQuotes([stock.symbol]);
   }
 
