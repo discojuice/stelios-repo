@@ -1,7 +1,8 @@
 import { CommonModule } from '@angular/common';
-import { HttpClient, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { Component, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { timeout } from 'rxjs';
 import { environment } from '../../../environments/environment';
 
 interface Stock { symbol: string; name: string; }
@@ -68,7 +69,7 @@ export class InvestmentsComponent implements OnInit {
 
   private loadPurchases(allowLegacyMigration = false): void {
     this.loadingPortfolio = true;
-    this.http.get<Purchase[]>(`${this.apiUrl}/purchases`).subscribe({
+    this.http.get<Purchase[]>(`${this.apiUrl}/purchases`).pipe(timeout({ first: 15000 })).subscribe({
       next: records => {
         this.purchases = records;
         if (allowLegacyMigration && records.length === 0) {
@@ -81,7 +82,10 @@ export class InvestmentsComponent implements OnInit {
       },
       error: () => {
         this.loadingPortfolio = false;
-        this.error = 'Could not load purchase history from PostgreSQL. Check that the backend is running.';
+        this.error = 'Could not load purchase history from the backend. Check the Render service and its logs.';
+        // Still show locally saved watchlist items if the purchase endpoint is unavailable.
+        this.rebuildHoldings();
+        this.refreshQuotes();
       }
     });
   }
@@ -118,7 +122,7 @@ export class InvestmentsComponent implements OnInit {
       symbol: item.symbol, name: item.name || item.symbol, shares: item.shares,
       totalAmount: item.totalCost, currency: 'USD'
     }));
-    this.http.post<Purchase[]>(`${this.apiUrl}/purchases/import`, payload).subscribe({
+    this.http.post<Purchase[]>(`${this.apiUrl}/purchases/import`, payload).pipe(timeout({ first: 20000 })).subscribe({
       next: records => {
         this.purchases = records;
         localStorage.setItem('stelios-stock-legacy-migrated', 'true');
@@ -158,10 +162,9 @@ export class InvestmentsComponent implements OnInit {
 
   get filteredStocks(): Stock[] {
     const term = this.searchTerm.trim().toLowerCase();
-    if (!term) return [];
     const held = new Set(this.holdings.map(h => h.symbol));
     return this.universe
-      .filter(s => !held.has(s.symbol) && (s.symbol.toLowerCase().includes(term) || s.name.toLowerCase().includes(term)))
+      .filter(s => !held.has(s.symbol) && (!term || s.symbol.toLowerCase().includes(term) || s.name.toLowerCase().includes(term)))
       .slice(0, 10);
   }
 
@@ -185,7 +188,7 @@ export class InvestmentsComponent implements OnInit {
     this.saveWatchlist();
     this.rebuildHoldings();
     this.searchTerm = '';
-    this.refreshQuotes();
+    this.refreshQuotes([stock.symbol]);
   }
 
   openBuy(h: Holding): void {
@@ -197,31 +200,47 @@ export class InvestmentsComponent implements OnInit {
 
   closeBuy(): void { this.showBuyDialog = false; this.selected = null; }
 
+  private purchaseErrorMessage(error: unknown): string {
+    if (error instanceof HttpErrorResponse) {
+      if (error.status === 0) return 'The backend could not be reached. Check the Render deployment and network connection.';
+      if (error.status === 400) return error.error?.message || 'The purchase details were rejected. Check the shares, amount and currency.';
+      if (error.status === 403) return 'The backend rejected the request (403). Check its CORS/security configuration.';
+      if (error.status === 404) return 'The purchase endpoint was not found. Make sure Render deployed the latest dev backend.';
+      if (error.status >= 500) return error.error?.message || `The backend returned error ${error.status}. Check the Render logs.`;
+      return `Purchase request failed with HTTP ${error.status}.`;
+    }
+    return 'The purchase request timed out. Check the purchase history before retrying to avoid a duplicate.';
+  }
+
   saveBuy(): void {
     if (!this.selected || !this.buyForm.shares || !this.buyForm.totalAmount ||
         this.buyForm.shares <= 0 || this.buyForm.totalAmount <= 0) {
       this.error = 'Enter a share quantity and total amount, both greater than zero.';
       return;
     }
+    const symbol = this.selected.symbol;
     const payload: PurchaseInput = {
-      symbol: this.selected.symbol, name: this.selected.name,
+      symbol, name: this.selected.name,
       shares: this.buyForm.shares, totalAmount: this.buyForm.totalAmount,
       currency: this.buyForm.currency
     };
     this.savingPurchase = true;
-    this.http.post<Purchase>(`${this.apiUrl}/purchases`, payload).subscribe({
-      next: purchase => {
-        this.purchases = [purchase, ...this.purchases];
-        this.rebuildHoldings();
-        this.savingPurchase = false;
-        this.closeBuy();
-        this.refreshQuotes();
-      },
-      error: () => {
-        this.savingPurchase = false;
-        this.error = 'Purchase could not be saved. Check the backend and exchange-rate service, then try again.';
-      }
-    });
+    this.error = '';
+    this.http.post<Purchase>(`${this.apiUrl}/purchases`, payload)
+      .pipe(timeout({ first: 20000 }))
+      .subscribe({
+        next: purchase => {
+          this.purchases = [purchase, ...this.purchases];
+          this.rebuildHoldings();
+          this.savingPurchase = false;
+          this.closeBuy();
+          this.refreshQuotes([symbol]);
+        },
+        error: err => {
+          this.savingPurchase = false;
+          this.error = this.purchaseErrorMessage(err);
+        }
+      });
   }
 
   openHistory(h: Holding): void {
@@ -233,49 +252,76 @@ export class InvestmentsComponent implements OnInit {
 
   deletePurchase(purchase: Purchase): void {
     if (!confirm(`Delete this ${purchase.symbol} purchase of ${purchase.shares} shares?`)) return;
-    this.http.delete<void>(`${this.apiUrl}/purchases/${purchase.id}`).subscribe({
+    this.http.delete<void>(`${this.apiUrl}/purchases/${purchase.id}`).pipe(timeout({ first: 15000 })).subscribe({
       next: () => {
         this.purchases = this.purchases.filter(p => p.id !== purchase.id);
         this.rebuildHoldings();
         if (this.historyStock) this.historyStock = this.holdings.find(h => h.symbol === purchase.symbol) ?? null;
         if (this.historyStock && this.historyStock.purchases.length === 0) this.closeHistory();
-        this.refreshQuotes();
       },
-      error: () => this.error = 'Could not delete this purchase.'
+      error: () => this.error = 'Could not delete this purchase. The server did not confirm the deletion.'
     });
   }
 
   removeStock(h: Holding): void {
-    if (!confirm(`Remove ${h.symbol} from the portfolio, including all its purchase history?`)) return;
-    this.http.delete<void>(`${this.apiUrl}/purchases?symbol=${encodeURIComponent(h.symbol)}`).subscribe({
-      next: () => {
-        this.purchases = this.purchases.filter(p => p.symbol !== h.symbol);
-        this.watchlist = this.watchlist.filter(s => s.symbol !== h.symbol);
-        this.saveWatchlist();
-        delete this.quotes[h.symbol];
-        this.rebuildHoldings();
-      },
-      error: () => this.error = 'Could not remove this stock from the portfolio.'
-    });
+    if (!confirm(`Remove ${h.symbol} from the watchlist${h.shares > 0 ? ' and delete all its purchase history' : ''}?`)) return;
+
+    const removeLocally = () => {
+      this.watchlist = this.watchlist.filter(s => s.symbol !== h.symbol);
+      this.saveWatchlist();
+      delete this.quotes[h.symbol];
+      this.rebuildHoldings();
+    };
+
+    // Watchlist-only entries have no database records; remove them locally.
+    if (h.shares <= 0) {
+      removeLocally();
+      return;
+    }
+
+    this.http.delete<void>(`${this.apiUrl}/purchases?symbol=${encodeURIComponent(h.symbol)}`)
+      .pipe(timeout({ first: 15000 }))
+      .subscribe({
+        next: () => {
+          this.purchases = this.purchases.filter(p => p.symbol !== h.symbol);
+          removeLocally();
+        },
+        error: () => this.error = `Could not remove ${h.symbol}. The server did not confirm deleting its purchase history; nothing was removed locally.`
+      });
   }
 
-  refreshQuotes(): void {
-    // Include watchlist-only stocks as well as positions with purchases.
-    const symbols = [...new Set(this.holdings.map(h => h.symbol))];
-    if (!symbols.length) { this.lastUpdated = new Date(); return; }
+  refreshQuotes(symbols?: string[]): void {
+    const requested = symbols?.length ? symbols : this.holdings.map(h => h.symbol);
+    const uniqueSymbols = [...new Set(requested)];
+    if (!uniqueSymbols.length) { this.lastUpdated = new Date(); return; }
     this.loading = true;
-    const params = new HttpParams().set('symbols', symbols.join(','));
-    this.http.get<StockQuote[]>(`${this.apiUrl}/quotes`, { params }).subscribe({
-      next: result => {
-        for (const quote of result) this.quotes[quote.symbol] = quote;
-        this.lastUpdated = new Date();
-        this.loading = false;
-      },
-      error: () => {
-        this.loading = false;
-        this.error = 'Live EUR prices are temporarily unavailable. Saved purchases are unchanged.';
-      }
-    });
+    const params = new HttpParams().set('symbols', uniqueSymbols.join(','));
+    this.http.get<StockQuote[]>(`${this.apiUrl}/quotes`, { params })
+      .pipe(timeout({ first: 20000 }))
+      .subscribe({
+        next: result => {
+          for (const symbol of uniqueSymbols) {
+            const quote = result.find(q => q.symbol === symbol);
+            if (quote) this.quotes[symbol] = quote;
+            else this.quotes[symbol] = {
+              symbol, price: null, currency: 'EUR', changePercent: null,
+              updatedAt: null, error: 'The quote provider returned no result for this ticker.'
+            };
+          }
+          this.lastUpdated = new Date();
+          this.loading = false;
+        },
+        error: () => {
+          for (const symbol of uniqueSymbols) {
+            this.quotes[symbol] = {
+              symbol, price: null, currency: 'EUR', changePercent: null,
+              updatedAt: null, error: 'Could not retrieve a quote. Check the backend logs.'
+            };
+          }
+          this.loading = false;
+          this.error = 'Live EUR prices could not be retrieved. Check the backend logs for the quote-provider error.';
+        }
+      });
   }
 
   formatMoney(value: number): string {
