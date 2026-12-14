@@ -1,6 +1,9 @@
 package com.example.demo.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
 
@@ -14,21 +17,31 @@ import java.util.regex.Pattern;
 
 @Service
 public class StockQuoteService {
+    private static final Logger log = LoggerFactory.getLogger(StockQuoteService.class);
     private static final Pattern VALID_SYMBOL = Pattern.compile("^[A-Z0-9.^=-]{1,15}$");
-    private final RestClient restClient = RestClient.builder()
-            .defaultHeader("User-Agent", "Mozilla/5.0 StockPortfolioTracker/1.0")
-            .build();
+    private final RestClient restClient;
     private final CurrencyExchangeService exchangeService;
 
     public StockQuoteService(CurrencyExchangeService exchangeService) {
         this.exchangeService = exchangeService;
+        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(5000);
+        factory.setReadTimeout(10000);
+        this.restClient = RestClient.builder()
+                .requestFactory(factory)
+                .defaultHeader("User-Agent", "Mozilla/5.0 StockPortfolioTracker/1.0")
+                .build();
     }
 
     public List<StockQuote> getQuotes(List<String> symbols) {
         List<StockQuote> quotes = new ArrayList<>();
         for (String raw : symbols) {
             String symbol = raw.toUpperCase(Locale.ROOT);
-            if (VALID_SYMBOL.matcher(symbol).matches()) quotes.add(fetchQuote(symbol));
+            if (VALID_SYMBOL.matcher(symbol).matches()) {
+                quotes.add(fetchQuote(symbol));
+            } else {
+                quotes.add(StockQuote.unavailable(symbol, "Invalid ticker symbol"));
+            }
         }
         return quotes;
     }
@@ -42,7 +55,10 @@ public class StockQuoteService {
             JsonNode result = root == null ? null : root.path("chart").path("result").path(0);
             JsonNode meta = result == null ? null : result.path("meta");
             if (meta == null || meta.isMissingNode() || !meta.hasNonNull("regularMarketPrice")) {
-                return StockQuote.unavailable(symbol, "Quote not available");
+                String providerMessage = root == null ? "Empty response from Yahoo Finance"
+                        : root.path("chart").path("error").path("description").asText("Ticker not found or quote unavailable");
+                log.warn("No market quote returned for {}: {}", symbol, providerMessage);
+                return StockQuote.unavailable(symbol, providerMessage);
             }
 
             BigDecimal nativePrice = BigDecimal.valueOf(meta.path("regularMarketPrice").asDouble());
@@ -57,8 +73,15 @@ public class StockQuoteService {
             long timestamp = meta.path("regularMarketTime").asLong(Instant.now().getEpochSecond());
             return new StockQuote(symbol, priceEur.doubleValue(), "EUR", change, timestamp, null);
         } catch (Exception ex) {
-            return StockQuote.unavailable(symbol, "Market data or exchange rate temporarily unavailable");
+            log.warn("Unable to retrieve or convert market quote for {}: {}", symbol, ex.toString(), ex);
+            return StockQuote.unavailable(symbol, "Quote lookup failed: " + safeMessage(ex));
         }
+    }
+
+    private String safeMessage(Exception ex) {
+        String message = ex.getMessage();
+        if (message == null || message.isBlank()) return ex.getClass().getSimpleName();
+        return message.length() > 180 ? message.substring(0, 180) : message;
     }
 
     public record StockQuote(String symbol, Double price, String currency,
