@@ -29,7 +29,6 @@ export class InvestmentsComponent implements OnInit, OnDestroy {
   universe: Stock[] = [];
   quotes: Record<string, StockQuote> = {};
   searchTerm = '';
-  customSymbol = '';
   selected: Stock | null = null;
   historyStock: Holding | null = null;
   buyForm: BuyForm = { shares: null, totalAmount: null, currency: 'EUR' };
@@ -193,17 +192,6 @@ export class InvestmentsComponent implements OnInit, OnDestroy {
     this.rebuildHoldings();
     this.searchTerm = '';
     this.refreshQuotes();
-  }
-
-  addCustomStock(): void {
-    const symbol = this.customSymbol.trim().toUpperCase().replace(/\s+/g, '');
-    if (!/^[A-Z0-9.^=-]{1,15}$/.test(symbol)) {
-      this.error = 'Enter a valid ticker symbol.';
-      return;
-    }
-    this.addStock({ symbol, name: symbol });
-    this.customSymbol = '';
-    this.error = '';
   }
 
   openBuy(h: Holding): void {
