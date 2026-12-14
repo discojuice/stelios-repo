@@ -19,7 +19,7 @@
     <article class="summary-card">
       <span>Total invested</span>
       <strong>{{ formatMoney(totalCost) }}</strong>
-      <small>Recorded purchase cost</small>
+      <small>Purchase costs converted to EUR at transaction time</small>
     </article>
     <article class="summary-card">
       <span>Total profit / loss</span>
@@ -35,7 +35,7 @@
   <div class="toolbar">
     <div>
       <h2>Holdings</h2>
-      <p class="muted">Quotes refresh automatically every 60 seconds.</p>
+      <p class="muted">All values in EUR. Prices refresh on entry and every 60 seconds.</p>
     </div>
     <span class="updated" *ngIf="lastUpdated">Updated {{ lastUpdated | date:'shortTime' }}</span>
   </div>
@@ -63,18 +63,19 @@
 
   <div class="notice error" *ngIf="error">{{ error }}</div>
   <div class="notice" *ngIf="loadingUniverse">Loading S&amp;P 500 constituents…</div>
+  <div class="notice" *ngIf="loadingPortfolio">Loading saved portfolio and purchase history…</div>
 
   <div class="table-wrap" *ngIf="holdings.length; else emptyState">
     <table>
       <thead>
         <tr>
-          <th>Stock</th><th>Price</th><th>Shares</th><th>Avg. cost</th><th>Market value</th><th>Profit / loss</th><th>Actions</th>
+          <th>Stock</th><th>Price (EUR)</th><th>Shares</th><th>Avg. cost (EUR)</th><th>Market value (EUR)</th><th>Profit / loss (EUR)</th><th>Actions</th>
         </tr>
       </thead>
       <tbody>
         <tr *ngFor="let h of holdings">
           <td class="stock-cell"><strong>{{ h.name }}</strong><small>{{ h.symbol }}</small></td>
-          <td class="numeric">{{ quote(h.symbol)?.price != null ? formatMoney(quote(h.symbol)!.price!, quote(h.symbol)!.currency) : '—' }}
+          <td class="numeric">{{ quote(h.symbol)?.price != null ? formatMoney(quote(h.symbol)!.price!) : '—' }}
             <small *ngIf="quote(h.symbol)?.changePercent != null" [class.positive]="quote(h.symbol)!.changePercent! >= 0" [class.negative]="quote(h.symbol)!.changePercent! < 0">
               {{ quote(h.symbol)!.changePercent! >= 0 ? '▲' : '▼' }} {{ quote(h.symbol)!.changePercent! | number:'1.2-2' }}%
             </small>
@@ -82,15 +83,17 @@
           </td>
           <td class="numeric">{{ h.shares | number:'1.0-6' }}</td>
           <td class="numeric">{{ h.shares ? formatMoney(averageCost(h)) : '—' }}</td>
-          <td class="numeric">{{ h.shares ? formatMoney(marketValue(h)) : '—' }}</td>
+          <td class="numeric">{{ h.shares && quote(h.symbol)?.price != null ? formatMoney(marketValue(h)) : '—' }}</td>
           <td class="numeric" [class.positive]="profit(h) >= 0" [class.negative]="profit(h) < 0">
-            <strong *ngIf="h.shares">{{ profit(h) >= 0 ? '+' : '' }}{{ formatMoney(profit(h)) }}</strong>
-            <small *ngIf="h.shares">{{ profitPercent(h) >= 0 ? '+' : '' }}{{ profitPercent(h) | number:'1.2-2' }}%</small>
+            <strong *ngIf="h.shares && quote(h.symbol)?.price != null">{{ profit(h) >= 0 ? '+' : '' }}{{ formatMoney(profit(h)) }}</strong>
+            <small *ngIf="h.shares && quote(h.symbol)?.price != null">{{ profitPercent(h) >= 0 ? '+' : '' }}{{ profitPercent(h) | number:'1.2-2' }}%</small>
             <span *ngIf="!h.shares" class="muted">Watchlist</span>
+            <span *ngIf="h.shares && quote(h.symbol)?.price == null" class="muted">Waiting for price</span>
           </td>
           <td class="actions">
-            <button class="icon-btn buy-btn" title="Add purchase" (click)="openBuy(h)">＋</button>
-            <button class="icon-btn remove-btn" title="Remove stock" (click)="removeStock(h)">×</button>
+            <button class="icon-btn buy-btn" title="Add purchase" aria-label="Add purchase" (click)="openBuy(h)">＋</button>
+            <button class="icon-btn history-btn" title="View all purchases" aria-label="View all purchases" (click)="openHistory(h)">▤</button>
+            <button class="icon-btn remove-btn" title="Remove stock and all purchases" aria-label="Remove stock" (click)="removeStock(h)">×</button>
           </td>
         </tr>
       </tbody>
@@ -106,8 +109,8 @@
   </ng-template>
 
   <footer class="data-note">
-    Market quotes are provided by Yahoo Finance's public chart endpoint and may be delayed or unavailable. Values are shown in USD.
-    Your purchase records are saved in this browser only; they are not sent to the server or synced between devices.
+    Live market prices are retrieved from Yahoo Finance and converted to EUR using Frankfurter exchange rates. Quotes may be delayed or unavailable.
+    Purchase transactions are stored in your PostgreSQL database. The stock watchlist is stored in this browser.
   </footer>
 </section>
 
@@ -120,16 +123,53 @@
     <label>Number of shares
       <input type="number" min="0.000001" step="any" [(ngModel)]="buyForm.shares" placeholder="e.g. 2.5" />
     </label>
-    <label>Total amount spent (USD)
-      <input type="number" min="0.01" step="0.01" [(ngModel)]="buyForm.totalSpent" placeholder="e.g. 500" />
+    <label>Total amount spent
+      <div class="amount-input">
+        <input type="number" min="0.01" step="0.01" [(ngModel)]="buyForm.totalAmount" placeholder="e.g. 500" />
+        <select [(ngModel)]="buyForm.currency" aria-label="Purchase currency">
+          <option value="EUR">EUR €</option>
+          <option value="USD">USD $</option>
+        </select>
+      </div>
     </label>
-    <p class="calculated" *ngIf="buyForm.shares && buyForm.totalSpent">
-      Purchase price per share: <strong>{{ formatMoney(buyForm.totalSpent / buyForm.shares) }}</strong>
+    <p class="calculated" *ngIf="estimatedPurchasePrice">
+      Purchase price per share: <strong>{{ estimatedPurchasePrice | number:'1.2-4' }} {{ buyForm.currency }}</strong>
     </p>
+    <p class="conversion-note">The exchange rate will be saved with this transaction. Your dashboard will display the converted EUR cost.</p>
     <p class="notice error" *ngIf="error">{{ error }}</p>
     <div class="modal-actions">
       <button class="secondary-btn" (click)="closeBuy()">Cancel</button>
-      <button class="primary-btn" (click)="saveBuy()">Save purchase</button>
+      <button class="primary-btn" (click)="saveBuy()" [disabled]="savingPurchase">{{ savingPurchase ? 'Saving…' : 'Save purchase' }}</button>
     </div>
+  </section>
+</div>
+
+<div class="modal-backdrop" *ngIf="showHistoryDialog && historyStock" (click)="closeHistory()">
+  <section class="history-modal" role="dialog" aria-modal="true" aria-labelledby="history-title" (click)="$event.stopPropagation()">
+    <button class="close-btn" (click)="closeHistory()" aria-label="Close">×</button>
+    <p class="eyebrow">TRANSACTION LEDGER</p>
+    <h2 id="history-title">{{ historyStock.name }} ({{ historyStock.symbol }})</h2>
+    <p class="muted">Each purchase is stored separately. Deleting one recalculates your position.</p>
+    <div class="history-table-wrap" *ngIf="getHistory(historyStock).length; else noPurchases">
+      <table class="history-table">
+        <thead><tr><th>Date</th><th>Shares</th><th>Paid</th><th>Cost in EUR</th><th>FX to EUR</th><th></th></tr></thead>
+        <tbody>
+          <tr *ngFor="let purchase of getHistory(historyStock)">
+            <td>{{ purchase.purchasedAt | date:'mediumDate' }}</td>
+            <td>{{ purchase.shares | number:'1.0-6' }}</td>
+            <td>{{ formatOriginalAmount(purchase) }}</td>
+            <td>{{ formatMoney(purchase.totalAmountEur) }}</td>
+            <td>{{ purchase.exchangeRateToEur | number:'1.0-6' }}</td>
+            <td><button class="icon-btn remove-btn" title="Delete this purchase" aria-label="Delete this purchase" (click)="deletePurchase(purchase)">×</button></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <ng-template #noPurchases><div class="empty-history">No purchases recorded for this stock yet.</div></ng-template>
+    <div class="history-footer">
+      <span>Total shares: <strong>{{ historyStock.shares | number:'1.0-6' }}</strong></span>
+      <span>Total invested: <strong>{{ formatMoney(historyStock.totalCostEur) }}</strong></span>
+    </div>
+    <div class="modal-actions"><button class="secondary-btn" (click)="closeHistory()">Close</button></div>
   </section>
 </div>
