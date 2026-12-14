@@ -1,6 +1,6 @@
 import { CommonModule } from '@angular/common';
 import { HttpClient, HttpParams } from '@angular/common/http';
-import { Component, OnDestroy, OnInit } from '@angular/core';
+import { Component, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { environment } from '../../../environments/environment';
 
@@ -18,7 +18,7 @@ interface BuyForm { shares: number | null; totalAmount: number | null; currency:
   templateUrl: './investments.component.html',
   styleUrl: './investments.component.css'
 })
-export class InvestmentsComponent implements OnInit, OnDestroy {
+export class InvestmentsComponent implements OnInit {
   private readonly watchlistKey = 'stelios-stock-watchlist-v1';
   private readonly legacyKey = 'stelios-stock-portfolio-v1';
   private readonly apiUrl = `${environment.apiUrl}/stocks`;
@@ -40,7 +40,6 @@ export class InvestmentsComponent implements OnInit, OnDestroy {
   savingPurchase = false;
   error = '';
   lastUpdated: Date | null = null;
-  private refreshHandle?: ReturnType<typeof setInterval>;
 
   constructor(private http: HttpClient) {}
 
@@ -51,11 +50,6 @@ export class InvestmentsComponent implements OnInit, OnDestroy {
       error: () => { this.loadingUniverse = false; this.error = 'Could not load the S&P 500 stock list.'; }
     });
     this.loadPurchases(true);
-    this.refreshHandle = setInterval(() => this.refreshQuotes(), 60_000);
-  }
-
-  ngOnDestroy(): void {
-    if (this.refreshHandle) clearInterval(this.refreshHandle);
   }
 
   private loadWatchlist(): void {
@@ -266,7 +260,8 @@ export class InvestmentsComponent implements OnInit, OnDestroy {
   }
 
   refreshQuotes(): void {
-    const symbols = this.holdings.filter(h => h.shares > 0).map(h => h.symbol);
+    // Include watchlist-only stocks as well as positions with purchases.
+    const symbols = [...new Set(this.holdings.map(h => h.symbol))];
     if (!symbols.length) { this.lastUpdated = new Date(); return; }
     this.loading = true;
     const params = new HttpParams().set('symbols', symbols.join(','));
