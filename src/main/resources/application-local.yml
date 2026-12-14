@@ -3,9 +3,12 @@ server:
 
 spring:
   datasource:
-    url: jdbc:postgresql://localhost:5432/postgres
-    username: liquibase
-    password: liquibase
+    # Use the same Neon PostgreSQL database locally and in production.
+    # Set DATABASE_URL to the JDBC URL copied from Neon, for example:
+    # jdbc:postgresql://<neon-host>/<database>?sslmode=require
+    url: ${DATABASE_URL}
+    username: ${DATABASE_USERNAME}
+    password: ${DATABASE_PASSWORD}
     driver-class-name: org.postgresql.Driver
 
   jpa:
