@@ -43,7 +43,7 @@
   <div class="search-panel">
     <div class="search-copy">
       <strong>Add a stock to your tracker</strong>
-      <span>Search the current S&amp;P 500 constituents or enter another ticker.</span>
+      <span>Search the S&amp;P 500 constituents by company name or ticker.</span>
     </div>
     <div class="search-controls">
       <div class="search-box">
@@ -53,10 +53,6 @@
             <strong>{{ stock.symbol }}</strong><span>{{ stock.name }}</span><b>＋</b>
           </button>
         </div>
-      </div>
-      <div class="custom-search">
-        <input [(ngModel)]="customSymbol" placeholder="Other ticker" maxlength="15" (keyup.enter)="addCustomStock()" />
-        <button class="secondary-btn" (click)="addCustomStock()">Add ticker</button>
       </div>
     </div>
   </div>
