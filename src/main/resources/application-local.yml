@@ -3,13 +3,17 @@ server:
 
 spring:
   datasource:
-    # Use the same Neon PostgreSQL database locally and in production.
-    # Set DATABASE_URL to the JDBC URL copied from Neon, for example:
-    # jdbc:postgresql://<neon-host>/<database>?sslmode=require
-    url: ${DATABASE_URL}
-    username: ${DATABASE_USERNAME}
-    password: ${DATABASE_PASSWORD}
+    url: jdbc:postgresql://ep-muddy-mountain-a2ar3nfe-pooler.eu-central-1.aws.neon.tech/neondb?sslmode=require
+    username: neondb_owner
+    password: npg_UwajeSK7fc4D
     driver-class-name: org.postgresql.Driver
+
+# spring:
+#   datasource:
+#     url: jdbc:postgresql://localhost:5432/postgres
+#     username: liquibase
+#     password: liquibase
+#     driver-class-name: org.postgresql.Driver
 
   jpa:
     database-platform: org.hibernate.dialect.PostgreSQLDialect
