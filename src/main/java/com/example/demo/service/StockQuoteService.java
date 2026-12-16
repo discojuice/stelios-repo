@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
 
@@ -22,12 +23,21 @@ public class StockQuoteService {
     private final RestClient restClient;
     private final CurrencyExchangeService exchangeService;
 
+    @Autowired
     public StockQuoteService(CurrencyExchangeService exchangeService) {
+        this(exchangeService, createRestClient());
+    }
+
+    StockQuoteService(CurrencyExchangeService exchangeService, RestClient restClient) {
         this.exchangeService = exchangeService;
+        this.restClient = restClient;
+    }
+
+    private static RestClient createRestClient() {
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(5000);
         factory.setReadTimeout(10000);
-        this.restClient = RestClient.builder()
+        return RestClient.builder()
                 .requestFactory(factory)
                 .defaultHeader("User-Agent", "Mozilla/5.0 StockPortfolioTracker/1.0")
                 .build();

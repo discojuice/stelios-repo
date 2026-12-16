@@ -17,3 +17,16 @@
 .history-footer strong{color:#172033}
 .empty-history{padding:35px;text-align:center;color:#7b8493;font-size:13px}
 @media(max-width:650px){.history-modal{padding:18px}.history-footer{justify-content:space-between;gap:8px;flex-wrap:wrap}.amount-input{align-items:stretch}}
+
+/* Keep header and body columns on the same fixed grid. */
+.table-wrap>table{min-width:940px;table-layout:fixed}
+.table-wrap>table th:nth-child(1),.table-wrap>table td:nth-child(1){width:20%}
+.table-wrap>table th:nth-child(2),.table-wrap>table td:nth-child(2){width:10%}
+.table-wrap>table th:nth-child(3),.table-wrap>table td:nth-child(3){width:8%}
+.table-wrap>table th:nth-child(4),.table-wrap>table td:nth-child(4){width:13%}
+.table-wrap>table th:nth-child(5),.table-wrap>table td:nth-child(5){width:15%}
+.table-wrap>table th:nth-child(6),.table-wrap>table td:nth-child(6){width:18%}
+.table-wrap>table th:nth-child(7),.table-wrap>table td:nth-child(7){width:16%}
+.table-wrap>table td.actions{display:table-cell;text-align:center}
+.table-wrap>table th.actions-heading{text-align:center}
+.action-buttons{display:flex;justify-content:center;gap:6px}

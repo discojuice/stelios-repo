@@ -22,10 +22,18 @@ public class CurrencyExchangeService {
     private final ConcurrentMap<String, CachedRate> cache = new ConcurrentHashMap<>();
 
     public CurrencyExchangeService() {
+        this(createRestClient());
+    }
+
+    CurrencyExchangeService(RestClient restClient) {
+        this.restClient = restClient;
+    }
+
+    private static RestClient createRestClient() {
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(5000);
         factory.setReadTimeout(8000);
-        this.restClient = RestClient.builder().requestFactory(factory).build();
+        return RestClient.builder().requestFactory(factory).build();
     }
 
     public BigDecimal rateToEur(String currency) {

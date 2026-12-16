@@ -32,6 +32,7 @@ export class InvestmentsComponent implements OnInit {
   universe: Stock[] = [];
   quotes: Record<string, StockQuote> = {};
   searchTerm = '';
+  customTicker = '';
   searchFocused = false;
   selected: Stock | null = null;
   historyStock: Holding | null = null;
@@ -158,7 +159,7 @@ export class InvestmentsComponent implements OnInit {
       const holding = map.get(purchase.symbol) ?? {
         symbol: purchase.symbol, name: purchase.name, shares: 0, totalCostEur: 0, purchases: []
       };
-      holding.name = purchase.name || holding.name;
+      holding.name = purchase.name || holding.name || purchase.symbol;
       holding.shares += Number(purchase.shares);
       holding.totalCostEur += Number(purchase.totalAmountEur);
       holding.purchases.push(purchase);
@@ -190,6 +191,9 @@ export class InvestmentsComponent implements OnInit {
   get totalValue(): number {
     return this.holdings.reduce((sum, h) => sum + this.marketValue(h), 0);
   }
+  get sortedHoldings(): Holding[] {
+    return [...this.holdings].sort((a, b) => this.marketValue(b) - this.marketValue(a) || a.symbol.localeCompare(b.symbol));
+  }
   get totalCost(): number { return this.holdings.reduce((sum, h) => sum + h.totalCostEur, 0); }
   get totalProfit(): number { return this.totalValue - this.totalCost; }
   get totalProfitPercent(): number { return this.totalCost ? this.totalProfit / this.totalCost * 100 : 0; }
@@ -209,6 +213,21 @@ export class InvestmentsComponent implements OnInit {
     this.searchTerm = '';
     this.searchFocused = false;
     this.refreshQuotes([stock.symbol]);
+  }
+
+  addCustomTicker(): void {
+    const symbol = this.customTicker.trim().toUpperCase();
+    if (!/^[A-Z0-9][A-Z0-9.-]{0,14}$/.test(symbol)) {
+      this.error = 'Enter a valid ticker symbol, such as NVDA or BRK.B.';
+      return;
+    }
+    if (this.holdings.some(h => h.symbol === symbol)) {
+      this.error = `${symbol} is already in your tracker.`;
+      return;
+    }
+    this.error = '';
+    this.customTicker = '';
+    this.addStock({ symbol, name: symbol });
   }
 
   openBuy(h: Holding): void {

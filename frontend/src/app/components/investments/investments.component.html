@@ -2,17 +2,14 @@
   <header class="page-header">
     <div>
       <p class="eyebrow">PERSONAL INVESTMENT OVERVIEW</p>
-      <h1>My Stock Portfolio</h1>
+      <h1>My Stock Portfolio (The values are imaginary)</h1>
       <p class="subtitle">One view of your shares, purchases and performance across brokers.</p>
     </div>
-    <button class="primary-btn" (click)="refreshQuotes()" [disabled]="loading">
-      <span>{{ loading ? '↻ Updating…' : '↻ Refresh prices' }}</span>
-    </button>
   </header>
 
   <div class="summary-grid">
     <article class="summary-card">
-      <span>Current portfolio value</span>
+      <span>Total value</span>
       <strong>{{ formatMoney(totalValue) }}</strong>
       <small>{{ holdings.length }} tracked stocks</small>
     </article>
@@ -43,7 +40,7 @@
   <div class="search-panel">
     <div class="search-copy">
       <strong>Add a stock to your tracker</strong>
-      <span>Search the S&amp;P 500 constituents by company name or ticker.</span>
+      <span>Search S&amp;P 500 stocks or enter any supported ticker.</span>
     </div>
     <div class="search-controls">
       <div class="search-box" #stockSearchBox>
@@ -54,6 +51,10 @@
           </button>
         </div>
       </div>
+      <form class="custom-search" (ngSubmit)="addCustomTicker()">
+        <input type="text" name="customTicker" [(ngModel)]="customTicker" placeholder="Other ticker (e.g. XYZ)" aria-label="Ticker symbol" maxlength="15" />
+        <button class="secondary-btn" type="submit" [disabled]="!customTicker.trim()">Add</button>
+      </form>
     </div>
   </div>
 
@@ -65,11 +66,11 @@
     <table>
       <thead>
         <tr>
-          <th>Stock</th><th>Price (EUR)</th><th>Shares</th><th>Avg. cost (EUR)</th><th>Market value (EUR)</th><th>Profit / loss (EUR)</th><th>Actions</th>
+          <th>Stock</th><th class="numeric">Price</th><th class="numeric">Shares</th><th class="numeric">Avg. cost</th><th class="numeric">Market value</th><th class="numeric">Profit / loss</th><th class="actions-heading">Actions</th>
         </tr>
       </thead>
       <tbody>
-        <tr *ngFor="let h of holdings">
+        <tr *ngFor="let h of sortedHoldings">
           <td class="stock-cell"><strong>{{ h.name }}</strong><small>{{ h.symbol }}</small></td>
           <td class="numeric">{{ quote(h.symbol)?.price != null ? formatMoney(quote(h.symbol)!.price!) : '—' }}
             <small *ngIf="quote(h.symbol)?.changePercent != null" [class.positive]="quote(h.symbol)!.changePercent! >= 0" [class.negative]="quote(h.symbol)!.changePercent! < 0">
@@ -87,9 +88,11 @@
             <span *ngIf="h.shares && quote(h.symbol)?.price == null" class="muted">Waiting for price</span>
           </td>
           <td class="actions">
+            <div class="action-buttons">
             <button class="icon-btn buy-btn" title="Add purchase" aria-label="Add purchase" (click)="openBuy(h)">＋</button>
             <button class="icon-btn history-btn" title="View all purchases" aria-label="View all purchases" (click)="openHistory(h)">▤</button>
             <button class="icon-btn remove-btn" title="Remove stock and all purchases" aria-label="Remove stock" (click)="removeStock(h)">×</button>
+            </div>
           </td>
         </tr>
       </tbody>
