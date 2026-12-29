@@ -71,7 +71,7 @@
       </thead>
       <tbody>
         <tr *ngFor="let h of sortedHoldings">
-          <td class="stock-cell"><strong>{{ h.name }}</strong><small>{{ h.symbol }}</small></td>
+          <td class="stock-cell"><strong>{{ h.name }}</strong><small>{{ h.symbol }} <span class="market-light" [class]="'market-light ' + marketSession(h.symbol)" [attr.title]="marketSessionLabel(h.symbol)" [attr.aria-label]="marketSessionLabel(h.symbol)" role="img"></span></small></td>
           <td class="numeric">{{ quote(h.symbol)?.price != null ? formatMoney(quote(h.symbol)!.price!) : '—' }}
             <small *ngIf="quote(h.symbol)?.changePercent != null" [class.positive]="quote(h.symbol)!.changePercent! >= 0" [class.negative]="quote(h.symbol)!.changePercent! < 0">
               {{ quote(h.symbol)!.changePercent! >= 0 ? '▲' : '▼' }} {{ quote(h.symbol)!.changePercent! | number:'1.2-2' }}%

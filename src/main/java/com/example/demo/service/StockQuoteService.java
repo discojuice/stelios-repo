@@ -81,7 +81,10 @@ public class StockQuoteService {
             double change = previousClose == 0 ? 0 :
                     ((nativePrice.doubleValue() - previousClose) / previousClose) * 100;
             long timestamp = meta.path("regularMarketTime").asLong(Instant.now().getEpochSecond());
-            return new StockQuote(symbol, priceEur.doubleValue(), "EUR", change, timestamp, null);
+            JsonNode tradingPeriod = meta.path("currentTradingPeriod");
+            return new StockQuote(symbol, priceEur.doubleValue(), "EUR", change, timestamp,
+                    periodStart(tradingPeriod, "pre"), periodStart(tradingPeriod, "regular"),
+                    periodEnd(tradingPeriod, "regular"), periodEnd(tradingPeriod, "post"), null);
         } catch (Exception ex) {
             log.warn("Unable to retrieve or convert market quote for {}: {}", symbol, ex.toString(), ex);
             return StockQuote.unavailable(symbol, "Quote lookup failed: " + safeMessage(ex));
@@ -94,10 +97,21 @@ public class StockQuoteService {
         return message.length() > 180 ? message.substring(0, 180) : message;
     }
 
+    private Long periodStart(JsonNode periods, String session) {
+        JsonNode value = periods.path(session).path("start");
+        return value.canConvertToLong() ? value.asLong() : null;
+    }
+
+    private Long periodEnd(JsonNode periods, String session) {
+        JsonNode value = periods.path(session).path("end");
+        return value.canConvertToLong() ? value.asLong() : null;
+    }
+
     public record StockQuote(String symbol, Double price, String currency,
-                             Double changePercent, Long updatedAt, String error) {
+                             Double changePercent, Long updatedAt, Long preMarketStart,
+                             Long marketOpen, Long marketClose, Long postMarketEnd, String error) {
         static StockQuote unavailable(String symbol, String message) {
-            return new StockQuote(symbol, null, "EUR", null, null, message);
+            return new StockQuote(symbol, null, "EUR", null, null, null, null, null, null, message);
         }
     }
 }

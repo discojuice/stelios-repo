@@ -6,7 +6,7 @@ import { timeout } from 'rxjs';
 import { environment } from '../../../environments/environment';
 
 interface Stock { symbol: string; name: string; }
-interface StockQuote { symbol: string; price: number | null; currency: 'EUR'; changePercent: number | null; updatedAt: number | null; error?: string; }
+interface StockQuote { symbol: string; price: number | null; currency: 'EUR'; changePercent: number | null; updatedAt: number | null; preMarketStart?: number | null; marketOpen?: number | null; marketClose?: number | null; postMarketEnd?: number | null; error?: string; }
 interface Purchase { id: number; symbol: string; name: string; shares: number; totalAmount: number; currency: 'EUR' | 'USD'; exchangeRateToEur: number; totalAmountEur: number; purchasedAt: string; }
 interface PurchaseInput { symbol: string; name: string; shares: number; totalAmount: number; currency: 'EUR' | 'USD'; }
 interface Holding { symbol: string; name: string; shares: number; totalCostEur: number; purchases: Purchase[]; }
@@ -45,6 +45,7 @@ export class InvestmentsComponent implements OnInit {
   savingPurchase = false;
   error = '';
   lastUpdated: Date | null = null;
+  currentTime = Date.now();
 
   constructor(private http: HttpClient, private cdr: ChangeDetectorRef) {}
 
@@ -199,6 +200,20 @@ export class InvestmentsComponent implements OnInit {
   get totalProfitPercent(): number { return this.totalCost ? this.totalProfit / this.totalCost * 100 : 0; }
 
   quote(symbol: string): StockQuote | undefined { return this.quotes[symbol]; }
+  marketSession(symbol: string): 'pre' | 'open' | 'post' | 'closed' | 'unknown' {
+    const quote = this.quote(symbol);
+    if (!quote || quote.preMarketStart == null || quote.marketOpen == null ||
+        quote.marketClose == null || quote.postMarketEnd == null) return 'unknown';
+    const now = Math.floor(this.currentTime / 1000);
+    if (now >= quote.marketOpen && now < quote.marketClose) return 'open';
+    if (now >= quote.preMarketStart && now < quote.marketOpen) return 'pre';
+    if (now >= quote.marketClose && now < quote.postMarketEnd) return 'post';
+    return 'closed';
+  }
+  marketSessionLabel(symbol: string): string {
+    const session = this.marketSession(symbol);
+    return ({ pre: 'Premarket', open: 'Market open', post: 'Postmarket', closed: 'Market closed', unknown: 'Market status unavailable' })[session];
+  }
   marketValue(h: Holding): number { return h.shares * (this.quote(h.symbol)?.price ?? 0); }
   profit(h: Holding): number { return this.marketValue(h) - h.totalCostEur; }
   profitPercent(h: Holding): number { return h.totalCostEur ? this.profit(h) / h.totalCostEur * 100 : 0; }

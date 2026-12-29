@@ -46,7 +46,8 @@ class StockControllersTest {
         symbols.add("A");
         for (int i = 0; i < 35; i++) symbols.add("T" + i);
         List<StockQuoteService.StockQuote> expected = List.of(
-                new StockQuoteService.StockQuote("A", 1.0, "EUR", 0.0, 1L, null));
+                new StockQuoteService.StockQuote("A", 1.0, "EUR", 0.0, 1L,
+                        null, null, null, null, null));
         when(service.getQuotes(anyList())).thenReturn(expected);
 
         assertSame(expected, controller.quotes(String.join(",", symbols)));

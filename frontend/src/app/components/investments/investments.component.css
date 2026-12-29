@@ -2,6 +2,7 @@
 
 /* EUR portfolio and transaction-history additions */
 .history-btn{color:#496d9b}
+.market-light{display:inline-block;width:8px;height:8px;border-radius:50%;margin-left:4px;vertical-align:1px;background:#9aa3af;box-shadow:0 0 0 2px #9aa3af22}.market-light.open{background:#16a765;box-shadow:0 0 0 2px #16a76522}.market-light.pre{background:#e8a322;box-shadow:0 0 0 2px #e8a32222}.market-light.post{background:#4b8ee8;box-shadow:0 0 0 2px #4b8ee822}.market-light.closed,.market-light.unknown{background:#9aa3af}
 .amount-input{display:flex;gap:8px;margin-top:7px}
 .amount-input input{flex:1;min-width:0;margin-top:0!important}.amount-input select{border:1px solid #dce2e9;border-radius:8px;padding:0 10px;background:#fff;color:#27364a;font:inherit;font-size:13px}
 
