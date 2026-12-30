@@ -198,6 +198,9 @@ export class InvestmentsComponent implements OnInit {
   get totalCost(): number { return this.holdings.reduce((sum, h) => sum + h.totalCostEur, 0); }
   get totalProfit(): number { return this.totalValue - this.totalCost; }
   get totalProfitPercent(): number { return this.totalCost ? this.totalProfit / this.totalCost * 100 : 0; }
+  get latestPurchase(): Purchase | undefined {
+    return [...this.purchases].sort((a, b) => new Date(b.purchasedAt).getTime() - new Date(a.purchasedAt).getTime())[0];
+  }
 
   quote(symbol: string): StockQuote | undefined { return this.quotes[symbol]; }
   marketSession(symbol: string): 'pre' | 'open' | 'post' | 'closed' | 'unknown' {

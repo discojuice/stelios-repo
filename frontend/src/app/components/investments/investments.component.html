@@ -1,9 +1,7 @@
 <section class="portfolio-page">
   <header class="page-header">
     <div>
-      <p class="eyebrow">PERSONAL INVESTMENT OVERVIEW</p>
-      <h1>My Stock Portfolio (The values are imaginary)</h1>
-      <p class="subtitle">One view of your shares, purchases and performance across brokers.</p>
+      <h1>Stocks (The values are imaginary)</h1>
     </div>
   </header>
 
@@ -32,7 +30,6 @@
   <div class="toolbar">
     <div>
       <h2>Holdings</h2>
-      <p class="muted">All values in EUR. Prices update when you open this page, add a stock or purchase, or refresh manually.</p>
     </div>
     <span class="updated" *ngIf="lastUpdated">Updated {{ lastUpdated | date:'shortTime' }}</span>
   </div>
@@ -99,6 +96,10 @@
     </table>
   </div>
 
+  <p class="last-purchase" *ngIf="latestPurchase as purchase">
+    Last purchase happened on {{ purchase.purchasedAt | date:'mediumDate' }} with {{ formatMoney(purchase.totalAmountEur) }} in total.
+  </p>
+
   <ng-template #emptyState>
     <div class="empty-state">
       <div class="empty-icon">↗</div>
@@ -107,10 +108,6 @@
     </div>
   </ng-template>
 
-  <footer class="data-note">
-    Live market prices are retrieved from Yahoo Finance and converted to EUR using Frankfurter exchange rates. Quotes may be delayed or unavailable.
-    Purchase transactions are stored in your PostgreSQL database. The stock watchlist is stored in this browser.
-  </footer>
 </section>
 
 <div class="modal-backdrop" *ngIf="showBuyDialog && selected" (click)="closeBuy()">

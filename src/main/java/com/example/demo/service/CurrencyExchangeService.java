@@ -46,6 +46,17 @@ public class CurrencyExchangeService {
             return cached.rate();
         }
 
+        return fetchRateToEur(code);
+    }
+
+    public BigDecimal refreshRateToEur(String currency) {
+        String code = currency == null ? "" : currency.toUpperCase(Locale.ROOT);
+        if ("EUR".equals(code)) return BigDecimal.ONE;
+        if (!"USD".equals(code)) throw new IllegalArgumentException("Only EUR and USD purchases are supported");
+        return fetchRateToEur(code);
+    }
+
+    private BigDecimal fetchRateToEur(String code) {
         try {
             JsonNode response = restClient.get()
                     .uri("https://api.frankfurter.app/latest?from={currency}&to=EUR", code)

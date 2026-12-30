@@ -127,9 +127,8 @@
             {{ currencyResult | number:'1.0-2' }} {{ currencyTo }}
         </div>
 
-        <small>
-            Rates are static for now. You can connect them to an API later.
-        </small>
+        <small *ngIf="currencyRateLoading">Loading the latest exchange rate…</small>
+        <small *ngIf="currencyRateError">Could not load the latest exchange rate. Showing the fallback rate.</small>
     </div>
     }
 </div>

@@ -1,6 +1,8 @@
-import { Component } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { environment } from '../../../environments/environment';
 
 type UnitMap = Record<string, number>;
 
@@ -11,7 +13,7 @@ type UnitMap = Record<string, number>;
   templateUrl: './converter.component.html',
   styleUrl: './converter.component.css'
 })
-export class ConverterComponent {
+export class ConverterComponent implements OnInit {
   activeTab: 'size' | 'weight' | 'currency' | 'temperature' = 'size';
 
   sizeValue = 1;
@@ -25,6 +27,8 @@ export class ConverterComponent {
   currencyValue = 1;
   currencyFrom = 'USD';
   currencyTo = 'EUR';
+  currencyRateLoading = false;
+  currencyRateError = false;
 
   temperatureValue = 32;
   temperatureFrom = 'F';
@@ -49,10 +53,30 @@ export class ConverterComponent {
 
   currencyRates: UnitMap = {
     EUR: 1,
-    USD: 1.08,
-    GBP: 0.85,
-    CHF: 0.95
+    USD: 1.08
   };
+
+  constructor(private readonly http: HttpClient) {}
+
+  ngOnInit(): void {
+    this.currencyRateLoading = true;
+    this.http.get<{ rate?: number }>(`${environment.apiUrl}/currency/usd-eur`)
+      .subscribe({
+        next: response => {
+          const eurPerUsd = response.rate;
+          if (typeof eurPerUsd === 'number' && Number.isFinite(eurPerUsd) && eurPerUsd > 0) {
+            this.currencyRates = { EUR: 1, USD: 1 / eurPerUsd };
+          } else {
+            this.currencyRateError = true;
+          }
+          this.currencyRateLoading = false;
+        },
+        error: () => {
+          this.currencyRateError = true;
+          this.currencyRateLoading = false;
+        }
+      });
+  }
 
   get temperatureResult(): number {
     return this.convertTemperature(
