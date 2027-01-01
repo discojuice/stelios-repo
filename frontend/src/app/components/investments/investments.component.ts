@@ -8,8 +8,10 @@ import { environment } from '../../../environments/environment';
 interface Stock { symbol: string; name: string; }
 interface StockQuote { symbol: string; price: number | null; currency: 'EUR'; changePercent: number | null; updatedAt: number | null; preMarketStart?: number | null; marketOpen?: number | null; marketClose?: number | null; postMarketEnd?: number | null; error?: string; }
 interface Purchase { id: number; symbol: string; name: string; shares: number; totalAmount: number; currency: 'EUR' | 'USD'; exchangeRateToEur: number; totalAmountEur: number; purchasedAt: string; }
+interface Sale { id: number; symbol: string; shares: number; totalAmount: number; currency: 'EUR' | 'USD'; exchangeRateToEur: number; totalAmountEur: number; costBasisEur: number; realizedProfitEur: number; soldAt: string; }
 interface PurchaseInput { symbol: string; name: string; shares: number; totalAmount: number; currency: 'EUR' | 'USD'; }
-interface Holding { symbol: string; name: string; shares: number; totalCostEur: number; purchases: Purchase[]; }
+interface SaleInput { symbol: string; shares: number; totalAmount: number; currency: 'EUR' | 'USD'; }
+interface Holding { symbol: string; name: string; shares: number; totalCostEur: number; purchases: Purchase[]; sales?: Sale[]; }
 interface BuyForm { shares: number | null; totalAmount: number | null; currency: 'EUR' | 'USD'; }
 
 @Component({
@@ -28,6 +30,7 @@ export class InvestmentsComponent implements OnInit {
 
   holdings: Holding[] = [];
   purchases: Purchase[] = [];
+  sales: Sale[] = [];
   watchlist: Stock[] = [];
   universe: Stock[] = [];
   quotes: Record<string, StockQuote> = {};
@@ -37,12 +40,15 @@ export class InvestmentsComponent implements OnInit {
   selected: Stock | null = null;
   historyStock: Holding | null = null;
   buyForm: BuyForm = { shares: null, totalAmount: null, currency: 'EUR' };
+  sellForm: BuyForm = { shares: null, totalAmount: null, currency: 'EUR' };
   showBuyDialog = false;
+  showSellDialog = false;
   showHistoryDialog = false;
   loading = false;
   loadingUniverse = true;
   loadingPortfolio = true;
   savingPurchase = false;
+  savingSale = false;
   error = '';
   lastUpdated: Date | null = null;
   currentTime = Date.now();
@@ -59,6 +65,7 @@ export class InvestmentsComponent implements OnInit {
       error: () => { this.loadingUniverse = false; this.error = 'Could not load the S&P 500 stock list.'; this.cdr.markForCheck(); }
     });
     this.loadPurchases(true);
+    this.loadSales();
   }
 
   private loadWatchlist(): void {
@@ -96,6 +103,20 @@ export class InvestmentsComponent implements OnInit {
         // Still show locally saved watchlist items if the purchase endpoint is unavailable.
         this.rebuildHoldings();
         this.refreshQuotes();
+      }
+    });
+  }
+
+  private loadSales(): void {
+    this.http.get<Sale[]>(`${this.apiUrl}/sales`).pipe(timeout({ first: 15000 })).subscribe({
+      next: records => {
+        this.sales = records;
+        this.rebuildHoldings();
+        this.cdr.markForCheck();
+      },
+      error: () => {
+        this.error = 'Could not load sale history from the backend. Check the Render service and its logs.';
+        this.cdr.markForCheck();
       }
     });
   }
@@ -154,11 +175,11 @@ export class InvestmentsComponent implements OnInit {
   private rebuildHoldings(): void {
     const map = new Map<string, Holding>();
     for (const stock of this.watchlist) {
-      map.set(stock.symbol, { symbol: stock.symbol, name: stock.name, shares: 0, totalCostEur: 0, purchases: [] });
+      map.set(stock.symbol, { symbol: stock.symbol, name: stock.name, shares: 0, totalCostEur: 0, purchases: [], sales: [] });
     }
     for (const purchase of this.purchases) {
       const holding = map.get(purchase.symbol) ?? {
-        symbol: purchase.symbol, name: purchase.name, shares: 0, totalCostEur: 0, purchases: []
+        symbol: purchase.symbol, name: purchase.name, shares: 0, totalCostEur: 0, purchases: [], sales: []
       };
       holding.name = purchase.name || holding.name || purchase.symbol;
       holding.shares += Number(purchase.shares);
@@ -166,8 +187,21 @@ export class InvestmentsComponent implements OnInit {
       holding.purchases.push(purchase);
       map.set(purchase.symbol, holding);
     }
+    for (const sale of this.sales) {
+      const holding = map.get(sale.symbol) ?? {
+        symbol: sale.symbol, name: sale.symbol, shares: 0, totalCostEur: 0, purchases: [], sales: []
+      };
+      holding.shares -= Number(sale.shares);
+      holding.totalCostEur -= Number(sale.costBasisEur);
+      holding.sales ??= [];
+      holding.sales.push(sale);
+      map.set(sale.symbol, holding);
+    }
     for (const holding of map.values()) {
       holding.purchases.sort((a, b) => new Date(b.purchasedAt).getTime() - new Date(a.purchasedAt).getTime());
+      holding.sales?.sort((a, b) => new Date(b.soldAt).getTime() - new Date(a.soldAt).getTime());
+      if (Math.abs(holding.shares) < 0.0000005) holding.shares = 0;
+      if (Math.abs(holding.totalCostEur) < 0.005) holding.totalCostEur = 0;
     }
     this.holdings = [...map.values()].sort((a, b) => a.symbol.localeCompare(b.symbol));
   }
@@ -198,8 +232,15 @@ export class InvestmentsComponent implements OnInit {
   get totalCost(): number { return this.holdings.reduce((sum, h) => sum + h.totalCostEur, 0); }
   get totalProfit(): number { return this.totalValue - this.totalCost; }
   get totalProfitPercent(): number { return this.totalCost ? this.totalProfit / this.totalCost * 100 : 0; }
+  get realizedProfit(): number { return this.sales.reduce((sum, sale) => sum + Number(sale.realizedProfitEur), 0); }
   get latestPurchase(): Purchase | undefined {
     return [...this.purchases].sort((a, b) => new Date(b.purchasedAt).getTime() - new Date(a.purchasedAt).getTime())[0];
+  }
+  get selectedHolding(): Holding | undefined {
+    return this.selected ? this.holdings.find(h => h.symbol === this.selected?.symbol) : undefined;
+  }
+  get saleSharesExceedHolding(): boolean {
+    return this.sellForm.shares != null && this.sellForm.shares > (this.selectedHolding?.shares ?? 0);
   }
 
   quote(symbol: string): StockQuote | undefined { return this.quotes[symbol]; }
@@ -257,6 +298,15 @@ export class InvestmentsComponent implements OnInit {
 
   closeBuy(): void { this.showBuyDialog = false; this.selected = null; }
 
+  openSell(h: Holding): void {
+    this.selected = { symbol: h.symbol, name: h.name };
+    this.sellForm = { shares: null, totalAmount: null, currency: 'EUR' };
+    this.showSellDialog = true;
+    this.error = '';
+  }
+
+  closeSell(): void { this.showSellDialog = false; this.selected = null; }
+
   private purchaseErrorMessage(error: unknown): string {
     if (error instanceof HttpErrorResponse) {
       if (error.status === 0) return 'The backend could not be reached. Check the Render deployment and network connection.';
@@ -296,6 +346,42 @@ export class InvestmentsComponent implements OnInit {
         },
         error: err => {
           this.savingPurchase = false;
+          this.error = this.purchaseErrorMessage(err);
+          this.cdr.markForCheck();
+        }
+      });
+  }
+
+  saveSale(): void {
+    const holding = this.selected && this.holdings.find(h => h.symbol === this.selected?.symbol);
+    if (!this.selected || !holding || !this.sellForm.shares || !this.sellForm.totalAmount ||
+        this.sellForm.shares <= 0 || this.sellForm.totalAmount <= 0) {
+      this.error = 'Enter shares to sell and total proceeds, both greater than zero.';
+      return;
+    }
+    if (this.sellForm.shares > holding.shares) {
+      this.error = `You only hold ${holding.shares} shares of ${holding.symbol}.`;
+      return;
+    }
+    const symbol = this.selected.symbol;
+    const payload: SaleInput = {
+      symbol, shares: this.sellForm.shares,
+      totalAmount: this.sellForm.totalAmount, currency: this.sellForm.currency
+    };
+    this.savingSale = true;
+    this.error = '';
+    this.http.post<Sale>(`${this.apiUrl}/sales`, payload)
+      .pipe(timeout({ first: 20000 }))
+      .subscribe({
+        next: sale => {
+          this.sales = [sale, ...this.sales];
+          this.rebuildHoldings();
+          this.savingSale = false;
+          this.closeSell();
+          this.cdr.markForCheck();
+        },
+        error: err => {
+          this.savingSale = false;
           this.error = this.purchaseErrorMessage(err);
           this.cdr.markForCheck();
         }

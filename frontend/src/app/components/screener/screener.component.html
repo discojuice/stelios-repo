@@ -1,0 +1,61 @@
+<section class="screener-page">
+  <header class="page-heading">
+    <div>
+      <div class="eyebrow">GLOBAL EQUITY PERFORMANCE</div>
+      <h1>Screener</h1>
+      <p>One combined list of S&amp;P 500 stocks and the 100 largest eligible global stocks outside the S&amp;P 500.</p>
+    </div>
+    <button class="refresh" type="button" (click)="loadSheet()" [disabled]="loading">{{ loading ? 'Loading…' : '↻ Reload sheet' }}</button>
+  </header>
+
+  <div class="definition">
+    <strong>Combined universe</strong>
+    <span>S&amp;P 500 constituents plus the 100 largest listed companies worldwide outside the S&amp;P 500, ranked by market value and filtered to US, UK and EEA listings. Each period has one winner across the combined list.</span>
+  </div>
+
+  <div class="sheets-grid">
+  <div class="sheet-card">
+    <div class="section-title"><div><h2>Combined list monthly leaders</h2><p>One best-performing eligible stock across both groups per calendar month.</p></div><span class="updated" *ngIf="refreshedAt">Sheet loaded {{ refreshedAt | date:'mediumTime' }}</span></div>
+    <div class="table-scroll" *ngIf="!loading && !loadError">
+      <table class="monthly-table">
+        <thead><tr><th>Month</th><th>Combined list leader</th></tr></thead>
+        <tbody>
+          <tr *ngFor="let row of months">
+            <th scope="row">{{ row.label }}</th>
+            <td><ng-container *ngTemplateOutlet="winnerCell; context: {$implicit: row.winner}"></ng-container></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="loading" *ngIf="loading">Loading screener sheet…</p>
+    <p class="load-error" *ngIf="loadError">{{ loadError }}</p>
+  </div>
+
+  <div class="sheet-card annual-card">
+    <div class="section-title"><div><h2>Annual leader</h2><p>Best performer in the combined list for 2026 so far.</p></div></div>
+    <div class="table-scroll" *ngIf="!loading && !loadError">
+      <table>
+        <thead><tr><th>Period</th><th>Combined list leader</th></tr></thead>
+        <tbody><tr *ngFor="let row of annual">
+          <th scope="row">{{ row.year }}</th>
+          <td><ng-container *ngTemplateOutlet="winnerCell; context: {$implicit: row.winner}"></ng-container></td>
+        </tr></tbody>
+      </table>
+    </div>
+  </div>
+  </div>
+
+  <ng-template #winnerCell let-winner>
+    <div class="winner" *ngIf="winner.ticker; else pendingCell">
+      <div class="company"><strong>{{ winner.name }}</strong><span>{{ winner.ticker }}</span></div>
+      <strong class="return" *ngIf="winner.returnPercent">{{ winner.returnPercent }}</strong>
+      <span class="status" [class.confirmed]="winner.status === 'confirmed'" [class.provisional]="winner.status === 'provisional'" [title]="statusDescription(winner.status)" [attr.aria-label]="statusLabel(winner.status) + ': ' + statusDescription(winner.status)">{{ statusLabel(winner.status) }} ⓘ</span>
+      <a *ngIf="winner.source" [href]="winner.source" target="_blank" rel="noopener noreferrer">Source ↗</a>
+    </div>
+    <ng-template #pendingCell><span class="pending" title="This period has not been calculated yet. It may still be open, or the backend/data source may not have completed the calculation."><span class="pending-dot"></span>{{ winner.source || (calculating ? 'Calculating from market history…' : 'Pending until the period closes') }} ⓘ</span></ng-template>
+  </ng-template>
+
+  <footer class="footnote">
+    <span>{{ methodology }} Price returns compare the last available close in a month with the previous month’s close; dividends are not included. Historical performance is not a forecast or investment recommendation.</span>
+  </footer>
+</section>

@@ -17,13 +17,20 @@
       <small>Purchase costs converted to EUR at transaction time</small>
     </article>
     <article class="summary-card">
-      <span>Total profit / loss</span>
+      <span>Unrealized profit / loss</span>
       <strong [class.positive]="totalProfit >= 0" [class.negative]="totalProfit < 0">
         {{ totalProfit >= 0 ? '+' : '' }}{{ formatMoney(totalProfit) }}
       </strong>
       <small [class.positive]="totalProfitPercent >= 0" [class.negative]="totalProfitPercent < 0">
         {{ totalProfitPercent >= 0 ? '▲' : '▼' }} {{ totalProfitPercent | number:'1.2-2' }}%
       </small>
+    </article>
+    <article class="summary-card">
+      <span>Realized profit / loss</span>
+      <strong [class.positive]="realizedProfit >= 0" [class.negative]="realizedProfit < 0">
+        {{ realizedProfit >= 0 ? '+' : '' }}{{ formatMoney(realizedProfit) }}
+      </strong>
+      <small>From completed sales</small>
     </article>
   </div>
 
@@ -87,6 +94,7 @@
           <td class="actions">
             <div class="action-buttons">
             <button class="icon-btn buy-btn" title="Add purchase" aria-label="Add purchase" (click)="openBuy(h)">＋</button>
+            <button class="icon-btn sell-btn" title="Sell shares" aria-label="Sell shares" (click)="openSell(h)" [disabled]="h.shares <= 0">−</button>
             <button class="icon-btn history-btn" title="View all purchases" aria-label="View all purchases" (click)="openHistory(h)">▤</button>
             <button class="icon-btn remove-btn" title="Remove stock and all purchases" aria-label="Remove stock" (click)="removeStock(h)">×</button>
             </div>
@@ -154,16 +162,56 @@
             <td>{{ purchase.purchasedAt | date:'mediumDate' }}</td>
             <td>{{ purchase.shares | number:'1.0-6' }}</td>
             <td>{{ formatMoney(purchase.totalAmountEur) }}</td>
-            <td><button class="icon-btn remove-btn" title="Delete this purchase" aria-label="Delete this purchase" (click)="deletePurchase(purchase)">×</button></td>
+            <td><button class="icon-btn remove-btn" title="Delete this purchase" aria-label="Delete this purchase" (click)="deletePurchase(purchase)" [disabled]="!!historyStock.sales?.length">×</button></td>
           </tr>
         </tbody>
       </table>
     </div>
     <ng-template #noPurchases><div class="empty-history">No purchases recorded for this stock yet.</div></ng-template>
+    <div class="history-table-wrap" *ngIf="historyStock.sales?.length">
+      <table class="history-table">
+        <thead><tr><th>Sale date</th><th>Shares sold</th><th>Proceeds (EUR)</th><th>Realized P/L</th></tr></thead>
+        <tbody>
+          <tr *ngFor="let sale of historyStock.sales || []">
+            <td>{{ sale.soldAt | date:'mediumDate' }}</td>
+            <td>{{ sale.shares | number:'1.0-6' }}</td>
+            <td>{{ formatMoney(sale.totalAmountEur) }}</td>
+            <td [class.positive]="sale.realizedProfitEur >= 0" [class.negative]="sale.realizedProfitEur < 0">{{ formatMoney(sale.realizedProfitEur) }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
     <div class="history-footer">
       <span>Total shares: <strong>{{ historyStock.shares | number:'1.0-6' }}</strong></span>
       <span>Total invested: <strong>{{ formatMoney(historyStock.totalCostEur) }}</strong></span>
     </div>
     <div class="modal-actions"><button class="secondary-btn" (click)="closeHistory()">Close</button></div>
+  </section>
+</div>
+
+<div class="modal-backdrop" *ngIf="showSellDialog && selected" (click)="closeSell()">
+  <section class="buy-modal" role="dialog" aria-modal="true" aria-labelledby="sell-title" (click)="$event.stopPropagation()">
+    <button class="close-btn" (click)="closeSell()" aria-label="Close">×</button>
+    <p class="eyebrow">RECORD TRANSACTION</p>
+    <h2 id="sell-title">Sell {{ selected.symbol }}</h2>
+    <p class="muted">{{ selected.name }} · {{ selectedHolding?.shares || 0 | number:'1.0-6' }} shares available</p>
+    <label>Number of shares to sell
+      <input type="number" min="0.000001" [max]="selectedHolding?.shares ?? 0" step="any" [(ngModel)]="sellForm.shares" [class.invalid]="saleSharesExceedHolding" [attr.aria-invalid]="saleSharesExceedHolding" placeholder="e.g. 1.5" />
+    </label>
+    <p class="field-error" *ngIf="saleSharesExceedHolding">You only hold {{ selectedHolding?.shares | number:'1.0-6' }} shares.</p>
+    <label>Total amount received
+      <div class="amount-input">
+        <input type="number" min="0.01" step="0.01" [(ngModel)]="sellForm.totalAmount" placeholder="e.g. 500" />
+        <select [(ngModel)]="sellForm.currency" aria-label="Sale currency">
+          <option value="EUR">EUR €</option>
+          <option value="USD">USD $</option>
+        </select>
+      </div>
+    </label>
+    <p class="notice error" *ngIf="error">{{ error }}</p>
+    <div class="modal-actions">
+      <button class="secondary-btn" (click)="closeSell()">Cancel</button>
+      <button class="primary-btn" (click)="saveSale()" [disabled]="savingSale || saleSharesExceedHolding">{{ savingSale ? 'Saving…' : 'Save sale' }}</button>
+    </div>
   </section>
 </div>

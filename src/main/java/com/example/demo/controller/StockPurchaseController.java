@@ -3,6 +3,8 @@ package com.example.demo.controller;
 import com.example.demo.dto.StockPurchaseRequest;
 import com.example.demo.entity.StockPurchase;
 import com.example.demo.service.StockPurchaseService;
+import com.example.demo.service.StockSaleService;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 
@@ -13,9 +15,16 @@ import java.util.List;
 @CrossOrigin(origins = {"http://localhost:4200", "https://myproject-1-vf3w.onrender.com"})
 public class StockPurchaseController {
     private final StockPurchaseService service;
+    private final StockSaleService saleService;
+
+    @Autowired
+    public StockPurchaseController(StockPurchaseService service, StockSaleService saleService) {
+        this.service = service;
+        this.saleService = saleService;
+    }
 
     public StockPurchaseController(StockPurchaseService service) {
-        this.service = service;
+        this(service, null);
     }
 
     @GetMapping
@@ -45,5 +54,6 @@ public class StockPurchaseController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void deleteForSymbol(@RequestParam String symbol) {
         service.deleteAllForSymbol(symbol);
+        if (saleService != null) saleService.deleteAllForSymbol(symbol);
     }
 }
